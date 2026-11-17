@@ -2,26 +2,6 @@
   <img src="./assets/header.svg" width="690" alt="Hello! I'm Dustii — I'm just curious about everything :)" />
 </div>
 
-I'm **Nguyen Minh Duc (Dustii)**, a **Robotics & AI Engineering student at UEH** (2024–2027), currently seeking an **AI Engineer internship**.
-
-I'm interested in **Computer Vision**, **Reinforcement Learning**, and **Edge AI** — especially turning machine learning models into systems that work on real devices.
-
-### About me
-
-- 🧠 Exploring Transformers, PPO / reinforcement learning, and computer vision.
-- ⚙️ Building and optimizing AI applications for resource-constrained devices.
-- 🌱 Always curious, always learning by experimenting.
-
-### Featured projects & competitions
-
-**[On-device Generative Micro-Transformer — ESP32-S3](https://github.com/Ngducok/esp32s3-Super-mini-AI)**  
-Deployed a small generative Transformer **fully on an ESP32-S3 without external PSRAM**, optimizing the KV cache and memory usage for internal SRAM. Built a FreeRTOS-based HTTP/WebSocket server with a local web interface.  
-`C/C++` `ESP32-S3` `FreeRTOS` `Edge AI`
-
-**[Food Detection & Automated Canteen Checkout](https://github.com/Ngducok/Food-Classfication)**  
-Built a **YOLOv8m-based food detection pipeline** for 10 classes, with mAP evaluation and ONNX export. Integrated image previews, price lookup, and automatic billing in a **Python / PyQt** application.  
-`Python` `YOLOv8` `OpenCV` `ONNX` `PyQt`
-
 **Pokémon TCG AI Battle Challenge — Kaggle**  
 Adapted and fine-tuned a pretrained **8-head Transformer** policy using **PPO-based actor–critic** training and legal-action scoring. Reached a **peak leaderboard rank of #29** with a score of **1,170**.  
 `Transformers` `PPO` `Reinforcement Learning` `AI Agents`
