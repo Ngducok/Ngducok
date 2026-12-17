@@ -20,7 +20,6 @@
       "items": [
         { "icon": "python", "label": "Python" },
         { "icon": "cplusplus", "label": "C++" },
-        { "icon": "rust", "label": "Rust" },
         { "icon": "lua", "label": "Lua" },
         { "icon": "luau", "label": "Luau" },
         { "icon": "linux", "label": "Linux" }
