@@ -7,6 +7,11 @@
 // The activity card is rebuilt daily by .github/workflows/activity.yml and is
 // pushed to the `output` branch, so main only ever holds your own commits.
 //
+// Layout: every card is a fixed 400 px wide image, so two sit side by side when
+// the README is 800 px or wider and they fall into one column on narrower
+// screens. Below that width the header and the project cards swap to narrow
+// versions (<picture>), so everything lines up in that one column.
+//
 // Text is set in JetBrains Mono (SIL OFL 1.1, scripts/fonts/OFL.txt), embedded
 // in every SVG so it renders the same, and sharp, on every machine.
 
@@ -27,9 +32,14 @@ const FONT_CSS = [500, 700]
 
 // ---------------------------------------------------------------- tokens ---
 
-const GRID = 1000; // every row of the README is laid out on a 1000-unit grid
-const M = 6;       // transparent gutter on each side of a card (half the gap)
-const PAD = 28;    // inner padding of a card
+const GRID = 1000;   // design units across a full row
+const HALF = GRID / 2;
+const PX = 0.8;      // CSS px per design unit: a full row is 800 px wide
+// GitHub's README column is the viewport minus ~449 px (plus ~17 px for a
+// classic scrollbar), so it drops under 800 px below about 1266 px.
+const NARROW = '(max-width: 1265px)';
+const M = 6;         // transparent gutter on each side of a card (half the gap)
+const PAD = 28;      // inner padding of a card
 const C = {
   card: '#110f17',
   tile: '#17141f',
@@ -42,19 +52,20 @@ const C = {
   faint: '#5d5876',
 };
 const MONO = `JBM,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace`;
-const JP = `'Hiragino Sans','Yu Gothic UI','Yu Gothic','Noto Sans JP','Noto Sans CJK JP',sans-serif`;
 const ADVANCE = 0.6; // JetBrains Mono advance width, in em
 
 // --------------------------------------------------------------- helpers ---
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const r2 = (v) => Math.round(v * 100) / 100;
+const px = (units) => Math.floor(units * PX * 100) / 100;
 const hex = (i) => '0x' + i.toString(16).padStart(2, '0');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function text(x, y, str, { size = 16, fill = C.body, weight = 500, font = MONO, anchor, raw } = {}) {
-  const a = [`x="${r2(x)}"`, `y="${r2(y)}"`, `font-family="${font}"`, `font-size="${size}"`, `font-weight="${weight}"`, `fill="${fill}"`];
+function text(x, y, str, { size = 16, fill = C.body, weight = 500, anchor, raw, opacity } = {}) {
+  const a = [`x="${r2(x)}"`, `y="${r2(y)}"`, `font-family="${MONO}"`, `font-size="${size}"`, `font-weight="${weight}"`, `fill="${fill}"`];
   if (anchor) a.push(`text-anchor="${anchor}"`);
+  if (opacity != null) a.push(`fill-opacity="${opacity}"`);
   return `<text ${a.join(' ')}>${raw ? str : esc(str)}</text>`;
 }
 
@@ -84,7 +95,7 @@ function wrapEven(str, size, max) {
 
 function doc(w, h, title, body, css = '') {
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${r2(w)}" height="${h}" viewBox="0 0 ${r2(w)} ${h}" role="img" aria-labelledby="t">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${px(w)}" height="${px(h)}" viewBox="0 0 ${r2(w)} ${h}" role="img" aria-labelledby="t">` +
     `<title id="t">${esc(title)}</title>` +
     `<style>${FONT_CSS}text{text-rendering:geometricPrecision}${css}</style>` +
     body +
@@ -97,8 +108,8 @@ function doc(w, h, title, body, css = '') {
 const frame = (w, h) =>
   `<rect x="${M + 0.5}" y="${M + 0.5}" width="${r2(w - 2 * M - 1)}" height="${h - M - 1}" rx="12" fill="${C.card}" stroke="${C.line}"/>`;
 
-const heading = (x, y, idx, label) =>
-  text(x, y, hex(idx), { size: 14, fill: C.accent }) + text(x + 46, y, label, { size: 19, fill: C.text, weight: 700 });
+const heading = (x, y, idx, label, size = 19) =>
+  text(x, y, hex(idx), { size: 14, fill: C.accent }) + text(x + 46, y, label, { size, fill: C.text, weight: 700 });
 
 const rule = (x1, x2, y) => `<path d="M${r2(x1)} ${y}H${r2(x2)}" stroke="${C.line}"/>`;
 
@@ -141,6 +152,7 @@ function bitmap(rows, x, y, s) {
   return d;
 }
 
+// Proportional: each glyph takes the columns it uses plus one of space.
 function pixelWord(str, x, y, s) {
   let pen = x;
   const paths = [...str].map((ch) => {
@@ -158,42 +170,91 @@ function pixelWord(str, x, y, s) {
 
 // ---------------------------------------------------------------- header ---
 
-function header() {
-  const w = GRID, h = 292, s = Math.min(10, Math.floor(480 / (P.name.length * 6)));
-  const nx = 58, ny = 130 - 7 * s;
+// ESP-IDF style serial log behind the name: boot, Wi-Fi, then the model, which
+// answers a prompt. The llm lines play on a loop; the boot lines stay put.
+const REPLY = "hi, i'm dustii. nice to meet you :)";
+const LOG = [
+  ['27', 'boot', 'ESP-IDF 2nd stage bootloader'],
+  ['268', 'cpu_start', 'Pro cpu start user code'],
+  ['301', 'heap_init', 'Initializing. RAM available'],
+  ['402', 'wifi', 'mode : softAP'],
+  ['415', 'httpd', 'web UI ready'],
+  ['523', 'llm', 'model loaded', 0.5],
+  ['540', 'llm', 'prompt> "hello"', 1.3],
+  ['566', 'llm', 'generating...', 2.0],
+  [null, null, REPLY, 2.6], // typed out, one character per TYPE_STEP
+  ['2731', 'llm', 'done', 5.4],
+];
+const LOOP = 10, TYPE_STEP = 0.06, HOLD = 9.2, FADE = 9.6; // seconds
+
+// One keyframe set per element: hidden until `t`, then shown until the loop
+// clears the screen. Without animation support everything is simply visible.
+function timeline() {
+  const frames = [];
+  const pct = (t) => r2((t / LOOP) * 100);
+  const tail = `${pct(HOLD)}%{opacity:1}${pct(FADE)}%,100%{opacity:0}`;
+  return {
+    show(t, fade = 0.15) {
+      const name = `k${frames.length}`;
+      frames.push(`@keyframes ${name}{0%,${pct(t)}%{opacity:0}${pct(t + fade)}%,${tail}}`);
+      return ` class="a" style="animation-name:${name}"`;
+    },
+    cursor(t, n, dx) {
+      const at = pct(t), done = pct(t + n * TYPE_STEP), X = (v) => `transform:translateX(${r2(v)}px)`;
+      frames.push(
+        `@keyframes cm{0%,${r2(at - 0.01)}%{opacity:0;${X(0)}}${at}%{opacity:1;${X(0)};animation-timing-function:steps(${n},start)}` +
+          `${done}%,${pct(HOLD)}%{opacity:1;${X(n * dx)}}${pct(FADE)}%,100%{opacity:0;${X(n * dx)}}}`,
+      );
+    },
+    css: () =>
+      `.a{animation-duration:${LOOP}s;animation-iteration-count:infinite;animation-timing-function:linear}` +
+      `.cm{animation:cm ${LOOP}s linear infinite}` +
+      frames.join(''),
+  };
+}
+
+function logLines(lines, x, y0, step, size, tl) {
+  const adv = size * ADVANCE;
+  return lines
+    .map(([ms, tag, msg, t], i) => {
+      const y = y0 + i * step;
+      const anim = t == null ? '' : tl.show(t);
+      if (tag) {
+        const body = `<tspan fill="${C.faint}">I (${ms})</tspan> <tspan fill="${tag === 'llm' ? C.accent : '#8f89aa'}">${tag}:</tspan> <tspan fill="#8f89aa">${esc(msg)}</tspan>`;
+        return `<text x="${x}" y="${y}" font-size="${size}" xml:space="preserve"${anim}>${body}</text>`;
+      }
+      // the reply: a prompt mark, then one <text> per character, and a cursor
+      let out = `<text x="${x}" y="${y}" font-size="${size}" fill="${C.accent}"${anim}>&gt;</text>`;
+      const x0 = x + 2 * adv;
+      [...msg].forEach((ch, j) => {
+        if (ch === ' ') return;
+        out += `<text x="${r2(x0 + j * adv)}" y="${y}" font-size="${size}" fill="#ece8ff"${tl.show(t + j * TYPE_STEP, 0.01)}>${esc(ch)}</text>`;
+      });
+      tl.cursor(t, msg.length, adv);
+      out += `<g class="cm"><rect class="cur" x="${r2(x0)}" y="${r2(y - size * 0.8)}" width="${r2(adv - 1)}" height="${r2(size * 1.05)}" fill="${C.accent}" fill-opacity=".85"/></g>`;
+      return out;
+    })
+    .join('');
+}
+
+function header(narrow = false) {
+  const w = narrow ? HALF : GRID, h = narrow ? 330 : 292;
+  const s = narrow ? 8 : Math.min(10, Math.floor(480 / (P.name.length * 6)));
+  const nx = narrow ? M + PAD + 4 : 58, ny = narrow ? 54 : 130 - 7 * s;
   const glyphs = pixelWord(P.name, nx, ny, s);
-  const split = P.name.startsWith('0x') ? 2 : 0;
   const cursorX = nx + glyphs.width + 2 * s;
 
-  // Hex dump fading in from the right: the last page is not mapped.
-  const code = [
-    '48 89 5c 24 08 57 48 83 ec 20 48 8b d9 e8 3b 02',
-    '00 00 48 8b cb ff 15 b2 4e 01 00 48 8b 5c 24 30',
-    '48 83 c4 20 5f c3 cc cc cc cc cc cc cc cc cc cc',
-    '40 53 48 83 ec 20 48 8b d9 48 8d 05 51 7e 01 00',
-    '48 89 01 f6 c2 01 74 0a ba 18 00 00 00 e8 9a 0f',
-    '00 00 48 8b c3 48 83 c4 20 5b c3 cc cc cc cc cc',
-  ];
-  const unmapped = Array(16).fill('??').join(' ');
-  let dump = '';
-  const top = 40, step = 19, right = w - 40;
-  for (let i = 0; i < 12; i++) {
-    const addr = (0x7ff6a2c41fa0 + i * 16).toString(16).padStart(12, '0');
-    const bytes = (code[i] ?? unmapped).split(' ');
-    const mapped = i < code.length;
-    const row = `<tspan fill="${C.faint}">${addr}</tspan>  <tspan fill="${mapped ? '#8f89aa' : C.accent}" fill-opacity=".55">${bytes.slice(0, 8).join(' ')}  ${bytes.slice(8).join(' ')}</tspan>`;
-    dump += `<text x="${right}" y="${top + i * step}" text-anchor="end" xml:space="preserve">${row}</text>`;
-  }
-  const boundary = top + (code.length - 1) * step + 7;
-
-  const beams = [
-    [560, 70, 0.45],
-    [668, 22, 0.75],
-    [760, 120, 0.28],
-    [890, 36, 0.55],
-  ]
-    .map(([x, bw, o]) => `<path d="M${x} 0h${bw}l-190 ${h}h-${bw}z" fill="url(#beam)" opacity="${o}"/>`)
+  const tl = timeline();
+  const llm = LOG.findIndex(([, , , t]) => t != null);
+  const log = narrow
+    ? logLines(LOG.slice(llm), M + PAD + 4, 216, 21, 11.5, tl)
+    : logLines(LOG, 592, 44, 23, 12.5, tl);
+  const beams = (narrow ? [[300, 40, 0.45], [372, 14, 0.75], [430, 64, 0.28]] : [[560, 70, 0.45], [668, 22, 0.75], [760, 120, 0.28], [890, 36, 0.55]])
+    .map(([x, bw, o]) => `<path d="M${x} 0h${bw}l-${narrow ? 150 : 190} ${h}h-${bw}z" fill="url(#beam)" opacity="${o}"/>`)
     .join('');
+  // desktop: the log fades in from the left, under the name
+  const fade = `<linearGradient id="fade" x1="0" x2="1"><stop offset="${narrow ? 0 : 0.5}" stop-color="#fff" stop-opacity="${narrow ? 1 : 0.15}"/><stop offset="${narrow ? 1 : 0.6}" stop-color="#fff"/></linearGradient>`;
+  const sub = narrow ? { y: 152, size: 19, tag: 180, tagSize: 13.5 } : { y: 196, size: 22, tag: 234, tagSize: 14 };
 
   const body = `
 <defs>
@@ -201,52 +262,120 @@ function header() {
   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17131f"/><stop offset="1" stop-color="#0c0a11"/></linearGradient>
   <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b6cff"/><stop offset="1" stop-color="#8b6cff" stop-opacity="0"/></linearGradient>
   <radialGradient id="halo" cx="1" cy="0" r="1"><stop offset="0" stop-color="#7c5cff" stop-opacity=".32"/><stop offset=".6" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>
-  <linearGradient id="fade" x1="0" x2="1"><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#fff"/></linearGradient>
+  ${fade}
   <mask id="fadeMask"><rect width="${w}" height="${h}" fill="url(#fade)"/></mask>
 </defs>
 <g clip-path="url(#clip)">
   <rect width="${w}" height="${h}" fill="url(#bg)"/>
   <rect x="${w * 0.35}" y="${-h * 0.6}" width="${w * 0.9}" height="${h * 1.6}" fill="url(#halo)"/>
   ${beams}
-  <g mask="url(#fadeMask)" font-family="${MONO}" font-size="12" font-weight="500">
-    ${dump}
-    <path d="M${w * 0.45} ${boundary}H${right}" stroke="${C.accent}" stroke-opacity=".45" stroke-dasharray="3 4"/>
-  </g>
+  <g mask="url(#fadeMask)" font-family="${MONO}" font-weight="500">${log}</g>
 </g>
 <rect x="${M + 0.5}" y="${M + 0.5}" width="${w - 2 * M - 1}" height="${h - M - 1}" rx="12" fill="none" stroke="${C.line}"/>
-<path d="${glyphs.slice(0, split).join('')}" fill="${C.accent}"/>
-<path d="${glyphs.slice(split).join('')}" fill="#f6f4ff"/>
+<path d="${glyphs.join('')}" fill="#f6f4ff"/>
 <rect class="cur" x="${cursorX}" y="${ny + 6 * s}" width="${5 * s}" height="${s}" fill="${C.accent}"/>
-${text(nx, 196, P.role.map(esc).join(`<tspan fill="${C.accent}"> · </tspan>`), { size: 22, fill: '#ebe8f5', raw: true })}
-${text(nx, 234, P.tagline ?? `${P.location} · ${P.timezone}`, { size: 14, fill: C.muted })}
+${text(nx, sub.y, P.role.map(esc).join(`<tspan fill="${C.accent}"> · </tspan>`), { size: sub.size, fill: '#ebe8f5', raw: true })}
+${text(nx, sub.tag, P.tagline, { size: sub.tagSize, fill: C.muted })}
 `;
   const css =
     '.cur{animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}' +
-    '@media (prefers-reduced-motion:reduce){.cur{animation:none}}';
-  return doc(w, h, `${P.name}: ${P.role.join(', ')}`, body, css);
+    tl.css() +
+    // reduced motion: show the finished exchange, no cursor
+    `@media (prefers-reduced-motion:reduce){.cur,.a{animation:none!important}.cm{animation:none;opacity:0}}`;
+  return doc(w, h, `${P.name}: ${P.role.join(', ')}. ${P.tagline}`, body, css);
 }
 
-// ----------------------------------------------------------------- about ---
+// ------------------------------------------------------ about + highlights ---
+
+function aboutLines() {
+  const maxW = HALF - 2 * (M + PAD);
+  return P.about.map((para) => wrapEven(para, 16, maxW));
+}
+const ABOUT_H = 92 + (aboutLines().flat().length - 1) * 27 + (P.about.length - 1) * 10 + 38;
+const HIGHLIGHTS_H = 72 + P.highlights.length * 62 - 10 + 26;
+const ROW_A = Math.max(ABOUT_H, HIGHLIGHTS_H);
 
 function about() {
-  const w = GRID, x = M + PAD, maxW = w - 2 * (M + PAD);
+  const w = HALF, h = ROW_A, x = M + PAD;
   let y = 92, out = heading(x, 48, 1, 'About me');
-  P.about.forEach((para, i) => {
+  aboutLines().forEach((lines, i) => {
     if (i) y += 10;
-    for (const line of wrapEven(para, 16, maxW)) {
+    for (const line of lines) {
       out += text(x, y, line);
       y += 27;
     }
   });
-  const ruleY = y - 27 + 26, h = ruleY + 56;
-  out += rule(x, w - M - PAD, ruleY);
-  out += text(x, ruleY + 30, `<tspan fill="${C.muted}">focus</tspan>   ${esc(P.focus.join(' · '))}`, { size: 14, raw: true });
   return doc(w, h, `About me. ${P.about.join(' ')}`, frame(w, h) + out);
 }
 
-// ---------------------------------------------------- activity + highlights ---
+function highlights() {
+  const w = HALF, h = ROW_A, x = M + PAD, maxW = w - 2 * (M + PAD);
+  let out = heading(x, 48, 2, 'Highlights');
+  const n = P.highlights.length, th = Math.floor((h - 26 - 72 - (n - 1) * 12) / n), dy = (th - 52) / 2;
+  P.highlights.forEach(({ mark, title, detail }, i) => {
+    const ty = 72 + i * (th + 12);
+    out += tile(x, ty, maxW, th);
+    out += text(x + 16, ty + dy + 32, mark, { size: 15, fill: C.accent, weight: 700 });
+    out += text(x + 78, ty + dy + 23, title, { size: 15, fill: C.text, weight: 700 });
+    out += text(x + 78, ty + dy + 41, detail, { size: 13, fill: C.muted });
+  });
+  const title = `Highlights: ${P.highlights.map((hl) => `${hl.title} (${hl.detail}, ${hl.mark})`).join('; ')}`;
+  return doc(w, h, title, frame(w, h) + out);
+}
 
-const ROW3_H = 272;
+// ----------------------------------------------------------------- stack ---
+
+const STACK_COLS = 3, STACK_TILE = 58, STACK_GAP = 12;
+const STACK_ROWS = Math.max(...P.stack.map((g) => Math.ceil(g.items.length / STACK_COLS)));
+const STACK_H = 72 + STACK_ROWS * STACK_TILE + (STACK_ROWS - 1) * STACK_GAP + 26;
+
+function stack(group, idx) {
+  const w = HALF, h = STACK_H, x = M + PAD, maxW = w - 2 * (M + PAD);
+  const tw = (maxW - STACK_GAP * (STACK_COLS - 1)) / STACK_COLS, th = STACK_TILE, size = 24;
+  let out = heading(x, 48, idx, group.title);
+  group.items.forEach(({ icon, label, initials }, i) => {
+    const tx = x + (i % STACK_COLS) * (tw + STACK_GAP), ty = 72 + Math.floor(i / STACK_COLS) * (th + STACK_GAP);
+    const ix = tx + 14, iy = ty + (th - size) / 2;
+    out += tile(tx, ty, tw, th);
+    if (icon) {
+      const ic = ICONS[icon];
+      if (!ic) throw new Error(`no icon "${icon}" in scripts/icons.json`);
+      out += `<path transform="translate(${r2(ix)} ${iy}) scale(${size / 24})" d="${ic.path}" fill="#e4dfff"/>`;
+    } else {
+      // no brand mark available: a plain monogram chip
+      out += `<rect x="${r2(ix + 0.75)}" y="${iy + 0.75}" width="${size - 1.5}" height="${size - 1.5}" rx="5" fill="none" stroke="#e4dfff" stroke-width="1.5"/>`;
+      out += text(ix + size / 2, iy + 16, initials ?? label.slice(0, 2), { size: 10, fill: '#e4dfff', weight: 700, anchor: 'middle' });
+    }
+    out += text(ix + size + 12, ty + th / 2 + 5, label, { size: 15, fill: C.text });
+  });
+  return doc(w, h, `${group.title}: ${group.items.map((it) => it.label).join(', ')}`, frame(w, h) + out);
+}
+
+// -------------------------------------------------------------- projects ---
+
+const PROJECT_W = GRID / P.projects.length;
+const PROJECT_H = 190;
+const projectLines = (p, w) => wrapEven(p.description, 14.5, w - 2 * (M + 24)).slice(0, 3);
+const PROJECT_NARROW_H = 84 + (Math.max(...P.projects.map((p) => projectLines(p, HALF).length)) - 1) * 23 + 74;
+
+function project(p, i, idx, narrow = false) {
+  const w = narrow ? HALF : PROJECT_W, h = narrow ? PROJECT_NARROW_H : PROJECT_H, pad = 24, x = M + pad;
+  let out = heading(x, 48, idx, p.name, 17);
+  projectLines(p, w).forEach((line, j) => {
+    out += text(x, 84 + j * 23, line, { size: 14.5 });
+  });
+  out += text(x, h - 26, (p.tags ?? []).join(' · '), { size: 13, fill: C.muted });
+  if (p.url) {
+    const ax = w - M - pad - 10, ay = h - 36;
+    out += `<path d="M${r2(ax)} ${ay + 10}L${r2(ax + 10)} ${ay}M${r2(ax + 3)} ${ay}H${r2(ax + 10)}V${ay + 7}" fill="none" stroke="${C.accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return doc(w, h, `${p.name}: ${p.description}`, frame(w, h) + out);
+}
+
+// ------------------------------------------------------ activity + contact ---
+
+const ROW_D = 250;
+const ACTIVITY_IDX = 5 + P.projects.length;
 
 async function contributions(login) {
   const ua = { 'User-Agent': `${login}-profile-readme` };
@@ -286,8 +415,8 @@ async function contributions(login) {
 }
 
 function activity(days) {
-  const w = GRID / 2, h = ROW3_H, x = M + PAD, maxW = w - 2 * (M + PAD);
-  let out = heading(x, 48, 2, 'Activity');
+  const w = HALF, h = ROW_D, x = M + PAD, maxW = w - 2 * (M + PAD);
+  let out = heading(x, 48, ACTIVITY_IDX, 'Activity');
   out += text(w - M - PAD, 48, '12 months', { size: 13, fill: C.muted, anchor: 'end' });
 
   const LV = ['#1d1a2a', '#3b2f72', '#5b47b0', '#806be8', '#b9aaff'];
@@ -326,65 +455,6 @@ function activity(days) {
   return doc(w, h, title, frame(w, h) + out);
 }
 
-function highlights() {
-  const w = GRID / 2, h = ROW3_H, x = M + PAD, maxW = w - 2 * (M + PAD);
-  let out = heading(x, 48, 3, 'Highlights');
-  P.highlights.forEach(({ mark, title, detail }, i) => {
-    const ty = 72 + i * 62;
-    out += tile(x, ty, maxW, 52);
-    out += text(x + 16, ty + 32, mark, { size: 15, fill: C.accent, weight: 700 });
-    out += text(x + 78, ty + 23, title, { size: 15, fill: C.text, weight: 700 });
-    out += text(x + 78, ty + 41, detail, { size: 13, fill: C.muted });
-  });
-  const title = `Highlights: ${P.highlights.map((hl) => `${hl.title} (${hl.detail}, ${hl.mark})`).join('; ')}`;
-  return doc(w, h, title, frame(w, h) + out);
-}
-
-// ----------------------------------------------------------------- stack ---
-
-function stack() {
-  const w = GRID, x = M + PAD, maxW = w - 2 * (M + PAD);
-  const cols = 6, gap = 12, tw = (maxW - gap * (cols - 1)) / cols, th = 58, size = 24;
-  const rows = Math.ceil(P.stack.length / cols), h = 72 + rows * th + (rows - 1) * gap + 26;
-  let out = heading(x, 48, 4, 'Tech stack');
-  P.stack.forEach(({ icon, label, initials }, i) => {
-    const tx = x + (i % cols) * (tw + gap), ty = 72 + Math.floor(i / cols) * (th + gap);
-    const ix = tx + 14, iy = ty + (th - size) / 2;
-    out += tile(tx, ty, tw, th);
-    if (icon) {
-      const ic = ICONS[icon];
-      if (!ic) throw new Error(`no icon "${icon}" in scripts/icons.json`);
-      out += `<path transform="translate(${r2(ix)} ${iy}) scale(${size / 24})" d="${ic.path}" fill="#e4dfff"/>`;
-    } else {
-      // no brand mark available: a plain monogram chip
-      out += `<rect x="${r2(ix + 0.75)}" y="${iy + 0.75}" width="${size - 1.5}" height="${size - 1.5}" rx="5" fill="none" stroke="#e4dfff" stroke-width="1.5"/>`;
-      out += text(ix + size / 2, iy + 16, initials ?? label.slice(0, 2), { size: 10, fill: '#e4dfff', weight: 700, anchor: 'middle' });
-    }
-    out += text(ix + size + 12, ty + th / 2 + 5, label, { size: 15, fill: C.text });
-  });
-  return doc(w, h, `Tech stack: ${P.stack.map((st) => st.label).join(', ')}`, frame(w, h) + out);
-}
-
-// -------------------------------------------------------------- projects ---
-
-const PROJECT_H = 190;
-
-function project(p, i) {
-  const w = GRID / P.projects.length, h = PROJECT_H, pad = 24, x = M + pad, maxW = w - 2 * (M + pad);
-  let out = text(x, 48, hex(5 + i), { size: 14, fill: C.accent }) + text(x + 46, 48, p.name, { size: 17, fill: C.text, weight: 700 });
-  wrapEven(p.description, 14.5, maxW).slice(0, 3).forEach((line, j) => {
-    out += text(x, 84 + j * 23, line, { size: 14.5 });
-  });
-  out += text(x, h - 26, (p.tags ?? []).join(' · '), { size: 13, fill: C.muted });
-  if (p.url) {
-    const ax = w - M - pad - 10, ay = h - 36;
-    out += `<path d="M${r2(ax)} ${ay + 10}L${r2(ax + 10)} ${ay}M${r2(ax + 3)} ${ay}H${r2(ax + 10)}V${ay + 7}" fill="none" stroke="${C.accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-  }
-  return doc(w, h, `${p.name}: ${p.description}`, frame(w, h) + out);
-}
-
-// --------------------------------------------------------------- contact ---
-
 // o outline, b body, h highlight, w paw, e closed eye, p inner ear, n nose
 const CAT = [
   '..o.........o.........................',
@@ -406,15 +476,15 @@ const CAT = [
 const CAT_COLORS = { o: '#8a7ed0', b: '#2a2440', h: '#3a3258', w: '#463e68', e: '#ddd7fb', p: '#b9a0f5', n: '#e7a8d8' };
 
 function contact() {
-  const w = GRID, h = 168, x = M + PAD;
-  let out = heading(x, 48, 5 + P.projects.length, 'Get in touch');
+  const w = HALF, h = ROW_D, x = M + PAD;
+  let out = heading(x, 48, ACTIVITY_IDX + 1, 'Get in touch');
   const rows = [['github', `github.com/${P.github}`], ['email', P.email]].filter(([, v]) => v);
   rows.forEach(([k, v], i) => {
     out += text(x, 96 + i * 30, k, { size: 15, fill: C.muted });
     out += text(x + 80, 96 + i * 30, v, { size: 15, fill: C.text });
   });
-  const s = 3.5, catW = CAT[0].length * s, cx = w - M - PAD - catW - 8, cy = h - 22 - CAT.length * s;
-  if (P.quote) out += text(cx - 36, 112, `“${P.quote}”`, { size: 16, fill: C.body, anchor: 'end' });
+
+  const s = 3.5, catW = CAT[0].length * s, cx = w - M - PAD - catW - 4, cy = h - 26 - CAT.length * s;
   const layers = {};
   CAT.forEach((row, ry) =>
     [...row].forEach((ch, rx) => {
@@ -434,25 +504,32 @@ function contact() {
     '.z{opacity:0;animation:z 3.3s ease-out infinite}' +
     '@keyframes z{0%{opacity:0;transform:translate(0,4px)}30%{opacity:.9}100%{opacity:0;transform:translate(6px,-8px)}}' +
     '@media (prefers-reduced-motion:reduce){.z{animation:none;opacity:.7}}';
-  const title = `Get in touch: GitHub ${P.github}${P.email ? `, email ${P.email}` : ''}. ${P.quote ?? ''}`;
+  const title = `Get in touch: GitHub ${P.github}${P.email ? `, email ${P.email}` : ''}.`;
   return doc(w, h, title, frame(w, h) + out, css);
 }
 
 // ---------------------------------------------------------------- readme ---
 
 function readme(files) {
-  const img = (src, width, alt) => `<img src="${esc(src)}" width="${width}" alt="${esc(alt)}">`;
+  const raw = `https://raw.githubusercontent.com/${P.github}/${P.repo}`;
+  const img = (src, units, alt) => `<img src="${esc(src)}" width="${px(units)}" alt="${esc(alt)}">`;
   const link = (href, inner) => (href ? `<a href="${esc(href)}">${inner}</a>` : inner);
-  const activityUrl = `https://raw.githubusercontent.com/${P.github}/${P.repo}/output/activity.svg`;
+  // No width attribute: each version brings its own size. GitHub only rewrites
+  // relative paths in src, so the narrow srcset is an absolute raw URL.
+  const picture = (narrowSrc, src, alt) =>
+    `<picture><source media="${NARROW}" srcset="${esc(narrowSrc)}"><img src="${esc(src)}" alt="${esc(alt)}"></picture>`;
   const views = `https://komarev.com/ghpvc/?username=${P.github}&label=visitors&color=7c6af2&style=flat-square`;
-  const third = `${r2(100 / P.projects.length)}%`;
+  // Cards in a row touch (no whitespace) and rows end in <br>, so a row that
+  // no longer fits wraps into one column and nothing joins the row above.
   const rows = [
-    img('assets/header.svg', '100%', `${P.name}: ${P.role.join(', ')}. ${P.tagline ?? ''}`),
-    img('assets/about.svg', '100%', `About me. ${P.about.join(' ')}`),
-    img(activityUrl, '50%', 'GitHub activity') + img('assets/highlights.svg', '50%', 'Highlights'),
-    img('assets/stack.svg', '100%', `Tech stack: ${P.stack.map((st) => st.label).join(', ')}`),
-    P.projects.map((p, i) => link(p.url, img(`assets/${files[i]}`, third, `${p.name}: ${p.description}`))).join(''),
-    link(P.email ? `mailto:${P.email}` : '', img('assets/contact.svg', '100%', 'Get in touch')),
+    picture(`${raw}/main/assets/header-narrow.svg`, 'assets/header.svg', `${P.name}: ${P.role.join(', ')}. ${P.tagline}`),
+    img('assets/about.svg', HALF, `About me. ${P.about.join(' ')}`) + img('assets/highlights.svg', HALF, 'Highlights'),
+    P.stack.map((g, i) => img(`assets/stack-${i + 1}.svg`, HALF, `${g.title}: ${g.items.map((it) => it.label).join(', ')}`)).join(''),
+    P.projects
+      .map((p, i) => link(p.url, picture(`${raw}/main/assets/${files[i].replace('.svg', '-narrow.svg')}`, `assets/${files[i]}`, `${p.name}: ${p.description}`)))
+      .join(''),
+    img(`${raw}/output/activity.svg`, HALF, 'GitHub activity') +
+      link(P.email ? `mailto:${P.email}` : '', img('assets/contact.svg', HALF, 'Get in touch')),
     `<img src="${esc(views)}" alt="visitor count">`,
   ];
   return `<!-- Generated by scripts/render.mjs from profile.json. Edit those, not this file. -->\n<div align="center">\n${rows.join('<br>\n')}\n</div>\n`;
@@ -479,10 +556,20 @@ if (args[0] === '--activity') {
   console.log(`wrote ${join(dir, 'activity.svg')} (${days.length} days)`);
 } else {
   const A = join(ROOT, 'assets');
-  const parts = { header, about, highlights, stack, contact };
-  for (const [name, render] of Object.entries(parts)) write(join(A, `${name}.svg`), render());
+  const out = {
+    'header.svg': header(),
+    'header-narrow.svg': header(true),
+    'about.svg': about(),
+    'highlights.svg': highlights(),
+    'contact.svg': contact(),
+  };
+  P.stack.forEach((g, i) => (out[`stack-${i + 1}.svg`] = stack(g, 3 + i)));
   const files = P.projects.map((_, i) => `project-${i + 1}.svg`);
-  P.projects.forEach((p, i) => write(join(A, files[i]), project(p, i)));
+  P.projects.forEach((p, i) => {
+    out[files[i]] = project(p, i, 3 + P.stack.length + i);
+    out[files[i].replace('.svg', '-narrow.svg')] = project(p, i, 3 + P.stack.length + i, true);
+  });
+  for (const [name, svg] of Object.entries(out)) write(join(A, name), svg);
   write(join(ROOT, 'README.md'), readme(files));
-  console.log(`wrote README.md and ${Object.keys(parts).length + files.length} files in assets/`);
+  console.log(`wrote README.md and ${Object.keys(out).length} files in assets/`);
 }
