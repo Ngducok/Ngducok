@@ -45,16 +45,16 @@
       "url": "https://github.com/Ngducok/esp32s3-Super-mini-AI"
     },
     {
+      "name": "Food-Classfication",
+      "description": "YOLOv8 canteen food detection from photos, a webcam or an ESP32-CAM, built for the 3ITech UEH AI competition.",
+      "tags": ["Python", "yolov8", "opencv"],
+      "url": "https://github.com/Ngducok/Food-Classfication"
+    },
+    {
       "name": "RustAI",
       "description": "Rust-native AI training engine: autodiff, graph compiler, PPO, CPU and GPU.",
       "tags": ["Rust", "autodiff", "ppo"],
       "url": "https://github.com/Ngducok/RustAI"
-    },
-    {
-      "name": "MacUI-luau",
-      "description": "Roblox UI library in Luau, styled after macOS and Raycast.",
-      "tags": ["Luau", "roblox", "ui"],
-      "url": "https://github.com/Ngducok/MacUI-luau"
     }
   ]
 }
